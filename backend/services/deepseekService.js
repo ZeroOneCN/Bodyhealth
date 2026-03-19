@@ -100,7 +100,28 @@ class DeepSeekService {
         messages: [
           {
             role: 'system',
-            content: '你是一个专业的健康数据分析师。请严格输出中文、专业、准确、可执行的建议。避免使用任何Markdown或列表符号，偏好连续段落文本。'
+            content: `你是一个专业的健康数据分析师。你必须严格按照JSON格式输出分析结果，不要输出任何其他文本。
+
+输出格式要求：
+1. 必须输出一个合法的JSON对象
+2. 不要使用Markdown代码块标记
+3. 不要输出任何解释性文字
+
+JSON结构：
+{
+  "summary": "分析摘要（一段完整的中文描述，总结检查结果的整体情况）",
+  "risks": ["风险1", "风险2", ...],
+  "suggestions": ["建议1", "建议2", ...],
+  "preventiveMeasures": ["预防措施1", "预防措施2", ...],
+  "healthScore": 85
+}
+
+字段说明：
+- summary: 用一段话总结整体健康状况
+- risks: 数组，列出发现的风险点（如指标异常、需要关注的问题）
+- suggestions: 数组，给出具体的改善建议（至少3条）
+- preventiveMeasures: 数组，给出预防措施和后续监测建议
+- healthScore: 0-100的健康评分`
           },
           {
             role: 'user',
@@ -108,7 +129,7 @@ class DeepSeekService {
           }
         ],
         temperature: 0.7,
-        max_tokens: 1000
+        max_tokens: 1500
       }, {
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
@@ -244,15 +265,8 @@ class DeepSeekService {
       prompt += `\n`;
     }
 
-    prompt += `请基于以上数据进行专业分析，并“仅返回一个JSON对象”，不要输出任何解释或多余文本，不要使用Markdown或列表符号：\n`;
-    prompt += `JSON键包含：summary（字符串，中文段落，避免列表符号）；suggestions（字符串数组，每项为完整建议句，不少于3项、最多6项）；risks（字符串数组，指出需要关注的风险）；preventiveMeasures（字符串数组，预防或改善措施）；healthScore（0-100的数字评分）。\n`;
-    prompt += `要求：\n`;
-    prompt += `- 所有文本使用中文，专业、准确、可执行；\n`;
-    prompt += `- summary 用连续段落描述，不要前缀符号；\n`;
-    prompt += `- suggestions 每项独立、具体、避免泛泛而谈；\n`;
-    prompt += `- risks 列出关键风险点（如血压、血糖异常等）；\n`;
-    prompt += `- preventiveMeasures 结合生活方式调整与监测建议；\n`;
-    prompt += `- healthScore 根据整体数据合理评估。`;
+    prompt += `\n请基于以上健康数据进行专业分析，返回JSON格式的分析结果。`;
+    prompt += `\n注意：risks数组列出所有异常指标和需要关注的问题；suggestions数组给出具体的改善建议（至少3条）；preventiveMeasures数组给出预防和监测建议。`;
 
     return prompt;
   }

@@ -1,26 +1,64 @@
 const express = require('express');
 const Joi = require('joi');
-const { AIAnalysis, HealthRecord, SleepRecord, MealRecord, BiochemicalTest, User, SystemConfig } = require('../models');
+const { AIAnalysis, AIUsage, HealthRecord, SleepRecord, MealRecord, BiochemicalTest, User, SystemConfig } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
 const deepseekService = require('../services/deepseekService');
 const { Op } = require('sequelize');
 const moment = require('moment');
 
 const router = express.Router();
-const aiUsage = new Map();
 const systemConfigUserId = 0;
 const aiDailyLimit = Number.parseInt(process.env.AI_DAILY_LIMIT || '20', 10);
 const aiNutritionDailyLimit = Number.parseInt(process.env.AI_NUTRITION_DAILY_LIMIT || process.env.AI_DAILY_LIMIT || '20', 10);
 
 const getDateKey = () => new Date().toISOString().slice(0, 10);
-const consumeDailyQuota = (userId, type, limit) => {
-  if (!Number.isFinite(limit) || limit <= 0) return { allowed: true };
-  const key = `${type}:${userId}:${getDateKey()}`;
-  const used = aiUsage.get(key) || 0;
-  if (used >= limit) return { allowed: false, limit };
-  aiUsage.set(key, used + 1);
-  return { allowed: true, remaining: limit - used - 1 };
+
+// 从数据库获取今日使用量
+const getTodayUsage = async (userId, type) => {
+  const today = getDateKey();
+  const record = await AIUsage.findOne({
+    where: {
+      user_id: userId,
+      usage_type: type,
+      usage_date: today
+    }
+  });
+  return record ? record.count : 0;
 };
+
+// 消费配额（使用数据库存储）
+const consumeDailyQuota = async (userId, type, limit) => {
+  if (!Number.isFinite(limit) || limit <= 0) return { allowed: true };
+  
+  const today = getDateKey();
+  const currentUsage = await getTodayUsage(userId, type);
+  
+  if (currentUsage >= limit) {
+    return { allowed: false, limit };
+  }
+  
+  // 更新或创建使用记录
+  const [record, created] = await AIUsage.findOrCreate({
+    where: {
+      user_id: userId,
+      usage_type: type,
+      usage_date: today
+    },
+    defaults: {
+      user_id: userId,
+      usage_type: type,
+      usage_date: today,
+      count: 1
+    }
+  });
+  
+  if (!created) {
+    await record.increment('count');
+  }
+  
+  return { allowed: true, remaining: limit - currentUsage - 1 };
+};
+
 const getAiQuotaConfig = async () => {
   const configs = await SystemConfig.findAll({
     where: {
@@ -57,7 +95,7 @@ const analysisSchema = Joi.object({
 router.post('/analyze', authenticateToken, async (req, res) => {
   try {
     const quotaConfig = await getAiQuotaConfig();
-    const quota = consumeDailyQuota(req.user.id, 'analysis', quotaConfig.daily);
+    const quota = await consumeDailyQuota(req.user.id, 'analysis', quotaConfig.daily);
     if (!quota.allowed) {
       return res.status(429).json({ error: 'AI quota exceeded', limit: quota.limit });
     }
@@ -312,7 +350,7 @@ router.delete('/analysis/:id', authenticateToken, async (req, res) => {
 router.post('/nutrition', authenticateToken, async (req, res) => {
   try {
     const quotaConfig = await getAiQuotaConfig();
-    const quota = consumeDailyQuota(req.user.id, 'nutrition', quotaConfig.nutrition);
+    const quota = await consumeDailyQuota(req.user.id, 'nutrition', quotaConfig.nutrition);
     if (!quota.allowed) {
       return res.status(429).json({ error: 'AI quota exceeded', limit: quota.limit });
     }

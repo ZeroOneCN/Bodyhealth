@@ -8,6 +8,7 @@ const MealRecord = require('./MealRecord');
 const SystemConfig = require('./SystemConfig');
 const ReminderSetting = require('./ReminderSetting');
 const AIAnalysis = require('./AIAnalysis');
+const AIUsage = require('./AIUsage');
 const BiochemicalUnit = require('./BiochemicalUnit');
 const ShareGroup = require('./ShareGroup');
 const ShareMember = require('./ShareMember');
@@ -88,6 +89,7 @@ const syncDatabase = async (force = false) => {
       SystemConfig,
       ReminderSetting,
       AIAnalysis,
+      AIUsage,
       BiochemicalUnit,
       ShareGroup,
       ShareMember,
@@ -169,6 +171,7 @@ module.exports = {
   SystemConfig,
   ReminderSetting,
   AIAnalysis,
+  AIUsage,
   BiochemicalUnit,
   ShareGroup,
   ShareMember,

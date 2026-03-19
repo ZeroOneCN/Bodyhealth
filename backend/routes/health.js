@@ -111,6 +111,14 @@ const healthRecordSchema = Joi.object({
   notes: Joi.string().allow(null).optional()
 });
 
+// 查询参数验证schema
+const querySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(10),
+  start_date: Joi.date().iso().optional(),
+  end_date: Joi.date().iso().optional()
+});
+
 // 创建健康记录
 router.post('/records', authenticateToken, async (req, res) => {
   try {
@@ -148,7 +156,12 @@ router.post('/records', authenticateToken, async (req, res) => {
 // 获取健康记录列表
 router.get('/records', authenticateToken, async (req, res) => {
   try {
-    const { page = 1, limit = 10, start_date, end_date } = req.query;
+    const { error, value } = querySchema.validate(req.query);
+    if (error) {
+      return res.status(400).json({ error: error.details[0].message });
+    }
+    
+    const { page, limit, start_date, end_date } = value;
     const offset = (page - 1) * limit;
 
     const whereClause = { user_id: req.user.id };
